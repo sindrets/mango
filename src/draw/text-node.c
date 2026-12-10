@@ -26,6 +26,10 @@
  */
 #define BAR_TEXT_MAX_WIDTH 900
 
+/* Below this width there is no room left for a title next to the traffic
+ * lights, so the bar drops the title and keeps the lights. */
+#define BAR_TITLE_MIN_WIDTH 24
+
 static GHashTable *font_desc_cache = NULL;
 
 PangoFontDescription *get_cached_font_desc(const char *font_desc) {
@@ -954,17 +958,40 @@ void mango_bar_decoration_destroy(MangoBarDecoration *node) {
 	free(node);
 }
 
-/* Width of the traffic-light strip: all buttons plus the gaps between them. */
-static int32_t bar_buttons_strip_width(const MangoBarDecoration *node) {
+/* Width of the strip if every button were shown. */
+static int32_t bar_buttons_full_strip_width(const MangoBarDecoration *node) {
 	if (!node->buttons_enabled || node->button_size <= 0)
 		return 0;
 
 	/* The buttons are drawn at the snapped size, so the strip has to reserve
 	 * that same size or the gaps and the side inset come out wrong. */
 	int32_t size = logical_snap_nearest(node->last_scale, node->button_size);
-	int32_t strip = MANGO_BAR_BUTTON_COUNT * size +
-					(MANGO_BAR_BUTTON_COUNT - 1) * node->button_gap;
-	return strip;
+	return MANGO_BAR_BUTTON_COUNT * size +
+		   (MANGO_BAR_BUTTON_COUNT - 1) * node->button_gap;
+}
+
+/* Which traffic lights a bar has room for: the whole strip normally, only the
+ * close button once the strip plus the margins on both sides no longer fits. A
+ * close button always stays: it is clamped inside the bar instead. */
+static int32_t bar_buttons_visible_count(const MangoBarDecoration *node) {
+	if (!node->buttons_enabled || node->button_size <= 0)
+		return 0;
+
+	if (node->target_width <
+		bar_buttons_full_strip_width(node) + 2 * node->button_margin)
+		return 1;
+	return MANGO_BAR_BUTTON_COUNT;
+}
+
+/* Width of the traffic-light strip: the visible buttons plus the gaps between
+ * them. */
+static int32_t bar_buttons_strip_width(const MangoBarDecoration *node) {
+	int32_t count = bar_buttons_visible_count(node);
+	if (count <= 0)
+		return 0;
+
+	int32_t size = logical_snap_nearest(node->last_scale, node->button_size);
+	return count * size + (count - 1) * node->button_gap;
 }
 
 static void bar_clip_buffer(MangoBarDecoration *node,
@@ -975,7 +1002,7 @@ static void bar_decoration_apply_geometry(MangoBarDecoration *node);
 static bool bar_button_box(const MangoBarDecoration *node, int32_t index,
 						   int32_t *out_x, int32_t *out_y, int32_t *out_size) {
 	if (!node->buttons_enabled || index < 0 ||
-		index >= MANGO_BAR_BUTTON_COUNT || node->button_size <= 0 ||
+		index >= bar_buttons_visible_count(node) || node->button_size <= 0 ||
 		node->target_width <= 0 || node->target_height <= 0)
 		return false;
 
@@ -999,8 +1026,9 @@ static bool bar_button_box(const MangoBarDecoration *node, int32_t index,
 	/* The strip hangs off the left or the right edge (buttons_left) and lists
 	 * close, minimize, maximize inwards from that edge, or in the reverse order
 	 * when buttons_inverse is set. */
-	int32_t slot =
-		node->buttons_inverse ? MANGO_BAR_BUTTON_COUNT - 1 - index : index;
+	int32_t slot = node->buttons_inverse
+					   ? bar_buttons_visible_count(node) - 1 - index
+					   : index;
 	int32_t x = node->buttons_left ? margin + slot * (size + node->button_gap)
 								   : node->target_width - margin - size -
 										 slot * (size + node->button_gap);
@@ -1114,7 +1142,9 @@ static void bar_button_render(MangoBarDecoration *node, int32_t index,
 
 static void bar_buttons_sync(MangoBarDecoration *node) {
 	float scale = node->last_scale > 0.0f ? node->last_scale : 1.0f;
-
+	/* A narrowed bar can drop the button the pointer was hovering. */
+	if (node->hover_button >= bar_buttons_visible_count(node))
+		node->hover_button = -1;
 	for (int32_t i = 0; i < MANGO_BAR_BUTTON_COUNT; i++) {
 		MangoBarButton *button = &node->buttons[i];
 		if (!button->scene_buffer)
@@ -1167,6 +1197,8 @@ static int32_t bar_decoration_side_inset(const MangoBarDecoration *node) {
 	return inset;
 }
 
+/* Width left for the title once the button strip and its gap are reserved.
+ * Zero when the bar is too narrow to show a title at all. */
 static int32_t bar_decoration_avail_width(MangoBarDecoration *node) {
 	int32_t avail = node->target_width - 2 * bar_decoration_side_inset(node);
 	return avail > 0 ? avail : 0;
@@ -1287,7 +1319,9 @@ static void bar_decoration_apply_geometry(MangoBarDecoration *node) {
 	int32_t avail_w = bar_decoration_avail_width(node);
 	int32_t avail_h = inner_h - 2 * node->padding_y;
 
-	if (avail_w <= 0 || avail_h <= 0) {
+	/* No vertical room for the bar's contents at all. A zero `avail_w` still
+	 * has to paint the background and the buttons: the title simply drops. */
+	if (avail_h <= 0) {
 		text_node_clear(node->scene_buffer, &node->buffer, node->border,
 						node->bg);
 		wlr_scene_rect_set_size(node->separator, 0, 0);
@@ -1391,10 +1425,18 @@ static void bar_decoration_apply_geometry(MangoBarDecoration *node) {
 	node->logical_height = height;
 
 	float scale = node->cached_scale > 0.0f ? node->cached_scale : 1.0f;
-	text_node_apply_size(node->scene_buffer, node->surface_pixel_w,
-						 node->surface_pixel_h, scale, 0, avail_h,
-						 &node->text_logical_w, &node->text_logical_h);
-
+	/* A negative clip width means the bar has no room for a title; the
+	 * buffer keeps its texture so showing it again is a plain re-enable. */
+	if (node->cached_clip_pixel_w < 0) {
+		wlr_scene_node_set_enabled(&node->scene_buffer->node, false);
+		node->text_logical_w = 0;
+		node->text_logical_h = 0;
+	} else {
+		wlr_scene_node_set_enabled(&node->scene_buffer->node, true);
+		text_node_apply_size(node->scene_buffer, node->surface_pixel_w,
+							 node->surface_pixel_h, scale, 0, avail_h,
+							 &node->text_logical_w, &node->text_logical_h);
+	}
 	int32_t offset_x = (avail_w - node->text_logical_w) / 2;
 	int32_t offset_y = (avail_h - node->text_logical_h) / 2;
 	if (offset_x < 0) {
@@ -1573,6 +1615,9 @@ void mango_bar_decoration_update(MangoBarDecoration *node, const char *text,
 	if (avail_w > BAR_TEXT_MAX_WIDTH) {
 		avail_w = BAR_TEXT_MAX_WIDTH;
 	}
+	/* Too narrow for anything readable next to the buttons: drop the title
+	 * rather than draw a one-letter stub. */
+	bool show_title = avail_w >= BAR_TITLE_MIN_WIDTH;
 	/* Compare and ellipsize in the device pixels the layout can actually use.
 	 * An exact logical width is what survives transport, so budgeting against
 	 * the raw scaled width could drop a character that in fact fits. */
@@ -1583,9 +1628,12 @@ void mango_bar_decoration_update(MangoBarDecoration *node, const char *text,
 	measure_text(&node->measure, node->font_desc, text, scale, &natural_pixel_w,
 				 &natural_pixel_h);
 
-	bool overlong = avail_pixel_w > 0 && natural_pixel_w > avail_pixel_w;
-	int32_t clip_pixel_w = overlong ? avail_pixel_w : 0;
-
+	bool overlong =
+		show_title && avail_pixel_w > 0 && natural_pixel_w > avail_pixel_w;
+	/* No title: a negative clip width tells the geometry pass to draw no text
+	 * and marks the cached state dirty, so it comes back in full once the bar
+	 * has room again. */
+	int32_t clip_pixel_w = !show_title ? -1 : overlong ? avail_pixel_w : 0;
 	bool dirty =
 		node->cached_scale != scale || !node->cached_text ||
 		strcmp(node->cached_text, text) != 0 || !node->cached_font_desc ||
@@ -1614,22 +1662,27 @@ void mango_bar_decoration_update(MangoBarDecoration *node, const char *text,
 		node->cached_center_secondary_line = node->center_secondary_line;
 		node->cached_clip_pixel_w = clip_pixel_w;
 
-		cairo_surface_t *surface = NULL;
-		const char *second_line =
-			node->center_secondary_line ? strchr(display, '\n') : NULL;
-		if (second_line) {
-			char *first = g_strndup(display, second_line - display);
-			surface = text_surface_create_two_lines(
-				&node->measure, node->font_desc, first, second_line + 1, scale,
-				fg_color, &node->surface_pixel_w, &node->surface_pixel_h);
-			g_free(first);
-		} else {
-			surface = text_surface_create(
-				&node->measure, node->font_desc, display, scale, fg_color,
-				&node->surface_pixel_w, &node->surface_pixel_h);
+		/* No title: keep the previous texture, the geometry pass will just
+		 * disable the buffer. */
+		if (show_title) {
+			cairo_surface_t *surface = NULL;
+			const char *second_line =
+				node->center_secondary_line ? strchr(display, '\n') : NULL;
+			if (second_line) {
+				char *first = g_strndup(display, second_line - display);
+				surface = text_surface_create_two_lines(
+					&node->measure, node->font_desc, first, second_line + 1,
+					scale, fg_color, &node->surface_pixel_w,
+					&node->surface_pixel_h);
+				g_free(first);
+			} else {
+				surface = text_surface_create(
+					&node->measure, node->font_desc, display, scale, fg_color,
+					&node->surface_pixel_w, &node->surface_pixel_h);
+			}
+			text_node_install(node->scene_buffer, &node->buffer, surface,
+							  node->surface_pixel_w, node->surface_pixel_h);
 		}
-		text_node_install(node->scene_buffer, &node->buffer, surface,
-						  node->surface_pixel_w, node->surface_pixel_h);
 		g_free(ellipsized);
 	}
 
