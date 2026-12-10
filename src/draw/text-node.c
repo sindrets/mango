@@ -91,7 +91,9 @@ static const struct wlr_buffer_impl text_buffer_impl = {
 
 /* Scales neighbouring corner radii down so both arcs fit along their shared
  * edge. A radius-0 corner has no arc, so its neighbour may take the full
- * edge. */
+ * edge. Skipped for a bar whose corners come from the window frame: the frame
+ * draws its ring with the full radii, so scaling them here would pull the bar
+ * away from the ring's curve. */
 static struct fx_corner_radii clamp_corners(struct fx_corner_radii corners,
 											int32_t width, int32_t height) {
 	struct {
@@ -129,8 +131,8 @@ static struct fx_corner_radii clamp_corners(struct fx_corner_radii corners,
 }
 
 static void rect_apply(struct wlr_scene_rect *rect, const float color[4],
-					   struct fx_corner_radii corners, int32_t x, int32_t y,
-					   int32_t width, int32_t height) {
+					   struct fx_corner_radii corners, bool clamp, int32_t x,
+					   int32_t y, int32_t width, int32_t height) {
 	float premultiplied[4] = {
 		color[0] * color[3],
 		color[1] * color[3],
@@ -147,8 +149,8 @@ static void rect_apply(struct wlr_scene_rect *rect, const float color[4],
 	}
 
 #if TEXT_NODE_CORNER_RADIUS
-	wlr_scene_rect_set_corner_radii(rect,
-									clamp_corners(corners, width, height));
+	wlr_scene_rect_set_corner_radii(
+		rect, clamp ? clamp_corners(corners, width, height) : corners);
 #endif
 
 	wlr_scene_node_set_position(&rect->node, x, y);
@@ -187,10 +189,10 @@ static const float *bar_faded_color(const MangoBarDecoration *node,
 
 static void rect_apply_border(struct wlr_scene_rect *rect, const float color[4],
 							  struct fx_corner_radii outer,
-							  struct fx_corner_radii inner, int32_t border,
-							  int32_t x, int32_t y, int32_t width,
-							  int32_t height) {
-	rect_apply(rect, color, outer, x, y, width, height);
+							  struct fx_corner_radii inner, bool clamp,
+							  int32_t border, int32_t x, int32_t y,
+							  int32_t width, int32_t height) {
+	rect_apply(rect, color, outer, clamp, x, y, width, height);
 
 #if TEXT_NODE_CORNER_RADIUS
 	int32_t inner_w = width - 2 * border;
@@ -203,7 +205,8 @@ static void rect_apply_border(struct wlr_scene_rect *rect, const float color[4],
 			.width = inner_w,
 			.height = inner_h,
 		};
-		clipped.corners = clamp_corners(inner, inner_w, inner_h);
+		clipped.corners =
+			clamp ? clamp_corners(inner, inner_w, inner_h) : inner;
 		wlr_scene_rect_set_clipped_region(rect, clipped);
 	} else {
 		wlr_scene_rect_set_clipped_region(rect, clipped_region_get_default());
@@ -706,10 +709,11 @@ static void jump_label_apply_geometry(MangoJumpLabel *node) {
 	struct fx_corner_radii outer = corner_radii_all(node->corner_radius);
 	struct fx_corner_radii inner = inner_corners_of(outer, border);
 
-	rect_apply_border(node->border, node->border_color, outer, inner, border, 0,
-					  0, width, height);
+	rect_apply_border(node->border, node->border_color, outer, inner, true,
+					  border, 0, 0, width, height);
 	rect_apply(node->bg, node->focused ? node->focus_bg_color : node->bg_color,
-			   inner, border, border, width - 2 * border, height - 2 * border);
+			   inner, true, border, border, width - 2 * border,
+			   height - 2 * border);
 
 	wlr_scene_node_set_position(&node->scene_buffer->node,
 								border + node->padding_x,
@@ -1378,15 +1382,19 @@ static void bar_decoration_apply_geometry(MangoBarDecoration *node) {
 	bar_faded_color(node, node->border_color, faded_border);
 	bar_faded_color(node, bg_color, faded_bg);
 
+	/* Corners taken from the window frame must keep the frame's radii: the
+	 * frame's ring draws them unclamped. */
+	bool clamp = !node->corners_override;
 	if (border > 0) {
-		rect_apply_border(node->border, faded_border, outer, inner, border,
-						  box_x, box_y, box_w, box_h);
-		rect_apply(node->bg, faded_bg, inner, box_x + border, box_y + border,
-				   inner_w, inner_h);
+		rect_apply_border(node->border, faded_border, outer, inner, clamp,
+						  border, box_x, box_y, box_w, box_h);
+		rect_apply(node->bg, faded_bg, inner, clamp, box_x + border,
+				   box_y + border, inner_w, inner_h);
 	} else {
 		/* No border rect: the window frame's border surrounds the bar. */
 		wlr_scene_rect_set_size(node->border, 0, 0);
-		rect_apply(node->bg, faded_bg, outer, box_x, box_y, box_w, box_h);
+		rect_apply(node->bg, faded_bg, outer, clamp, box_x, box_y, box_w,
+				   box_h);
 	}
 
 	/* Sits at the bar's full height, not the clipped box: a bar sliding off
@@ -1399,7 +1407,7 @@ static void bar_decoration_apply_geometry(MangoBarDecoration *node) {
 	if (separator_h > 0 && inner_w > 0) {
 		float faded_separator[4];
 		bar_faded_color(node, node->border_color, faded_separator);
-		rect_apply(node->separator, faded_separator, corner_radii_all(0),
+		rect_apply(node->separator, faded_separator, corner_radii_all(0), false,
 				   box_x + border, border + bar_inner_h - separator_h, inner_w,
 				   separator_h);
 	} else {
