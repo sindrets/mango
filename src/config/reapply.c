@@ -130,6 +130,7 @@ void reapply_property(void) {
 				client_remove_title_bar(c);
 			client_set_title_bar_config(c);
 			client_update_title_bar_title(c);
+			client_update_popup_tree(c);
 		}
 	}
 }

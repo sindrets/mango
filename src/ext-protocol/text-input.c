@@ -165,11 +165,18 @@ void update_popup_position(struct mango_input_method_popup *popup) {
 		(xdg_surface || layer_surface)) {
 		cursor_rect = text_input->input->current.cursor_rectangle;
 
+		/* The frame tree starts at the frame corner; the popup tree sits at the
+		 * surface's own place inside it, which is the space cursor rectangles
+		 * are reported in. */
 		tree = relay->focused_surface->data;
+		if (xdg_surface && xdg_surface->role == WLR_XDG_SURFACE_ROLE_TOPLEVEL) {
+			Client *c = xdg_surface->data;
+			if (c && c->popups)
+				tree = c->popups;
+		}
 		wlr_scene_node_coords(&tree->node, &lx, &ly);
 		cursor_rect.x += lx;
 		cursor_rect.y += ly;
-
 		if (xdg_surface) {
 			cursor_rect.x -= xdg_surface->geometry.x;
 			cursor_rect.y -= xdg_surface->geometry.y;

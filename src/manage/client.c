@@ -207,6 +207,17 @@ void client_get_clip(Client *c, struct wlr_box *clip) {
 	clip->y = c->surface.xdg->geometry.y;
 }
 
+/* Popup coordinates are relative to the parent surface's window geometry, which
+ * sits inset by the border and below the title bar - see handle_popup_commit().
+ */
+void client_update_popup_tree(Client *c) {
+	if (!c || !c->popups)
+		return;
+
+	wlr_scene_node_set_position(&c->popups->node, c->bw,
+								c->bw + client_title_bar_height(c));
+}
+
 void client_surface_get_source_box(struct wlr_surface *surface,
 								   const struct wlr_fbox *surface_box,
 								   struct wlr_fbox *source_box) {
@@ -2126,6 +2137,7 @@ void init_client_properties(Client *c) {
 	c->tab_bar = NULL;
 	c->dim_node = NULL;
 	c->overview_scene_surface = NULL;
+	c->popups = NULL;
 	c->drop_direction = UNDIR;
 	c->enable_drop_area_draw = false;
 	c->isfocusing = false;
@@ -2440,6 +2452,13 @@ void handle_client_map(struct wl_listener *listener, void *data) {
 
 	client_add_title_bar(c);
 
+	/* Popups are positioned in the toplevel's window geometry space, so the
+	 * tree they hang off must follow the surface's place in the frame. It is
+	 * created last so popups paint over the title bar and the borders. */
+	c->popups = wlr_scene_tree_create(c->scene);
+	mango_scene_node_set(&c->popups->node, c->type, c);
+	client_update_popup_tree(c);
+
 	c->shadow =
 		wlr_scene_shadow_create(c->scene, 0, 0, config.border_radius,
 								config.shadows_blur, config.shadowscolor);
@@ -2474,6 +2493,7 @@ void handle_client_map(struct wl_listener *listener, void *data) {
 	wlr_scene_node_for_each_buffer(&c->scene_surface->node,
 								   iter_xdg_scene_buffers, c);
 	wlr_scene_node_set_position(&c->scene_surface->node, c->bw, c->bw);
+	client_update_popup_tree(c);
 
 	// set border color
 	client_update_border_color(c);
@@ -4420,6 +4440,10 @@ void client_update_visibility(Client *c) {
 
 	if (c->scene_surface && c->scene_surface->node.enabled != surface_show)
 		wlr_scene_node_set_enabled(&c->scene_surface->node, surface_show);
+	/* Popups belong to the surface: hide them with it over the overview card,
+	 * and while the frame animates out. */
+	if (c->popups && c->popups->node.enabled != surface_show)
+		wlr_scene_node_set_enabled(&c->popups->node, surface_show);
 }
 
 void client_pending_force_kill(Client *c) {

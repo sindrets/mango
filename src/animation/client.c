@@ -954,6 +954,8 @@ void client_draw_border(Client *c, struct ivec2 offsets) {
 			wlr_scene_node_set_enabled(&c->splitindicator[1]->node, false);
 			wlr_scene_node_set_enabled(&c->border->node, false);
 			wlr_scene_node_set_position(&c->scene_surface->node, 0, 0);
+			if (c->popups)
+				wlr_scene_node_set_position(&c->popups->node, 0, 0);
 		}
 		return;
 	} else {
@@ -987,6 +989,9 @@ void client_draw_border(Client *c, struct ivec2 offsets) {
 	}
 	wlr_scene_node_set_position(&c->scene_surface->node, c->bw,
 								c->bw + bar_height);
+	if (c->popups)
+		wlr_scene_node_set_position(&c->popups->node, c->bw,
+									c->bw + bar_height);
 	wlr_scene_rect_set_size(c->border, rect_width, rect_height);
 	wlr_scene_node_set_position(&c->border->node, rect_x, rect_y);
 	wlr_scene_rect_set_corner_radii(c->border, current_corner_location);

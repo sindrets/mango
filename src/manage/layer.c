@@ -422,10 +422,13 @@ bool popup_unconstrain(Popup *popup) {
 		constraint_box.width = usable.width;
 		constraint_box.height = usable.height;
 	} else {
+		/* Usable area in the toplevel's window geometry space, which starts
+		 * at the surface's place inside the frame, not at the frame's. */
+		int32_t surface_y = c->geom.y + c->bw + client_title_bar_height(c);
 		constraint_box.x =
 			usable.x - (c->geom.x + c->bw - c->surface.xdg->current.geometry.x);
 		constraint_box.y =
-			usable.y - (c->geom.y + c->bw - c->surface.xdg->current.geometry.y);
+			usable.y - (surface_y - c->surface.xdg->current.geometry.y);
 		constraint_box.width = usable.width;
 		constraint_box.height = usable.height;
 	}
@@ -462,12 +465,25 @@ void handle_popup_commit(struct wl_listener *listener, void *data) {
 		should_destroy = true;
 		goto cleanup_popup_commit;
 	}
+	struct wlr_xdg_surface *parent_xdg =
+		wlr_xdg_surface_try_from_wlr_surface(wlr_popup->parent);
+	struct wlr_scene_tree *parent_tree = wlr_popup->parent->data;
+
+	/* Popup positions are in the parent surface's window geometry space. For a
+	 * toplevel that is the client's popups tree, which sits where the surface
+	 * sits inside the frame; popups of popups already hang off it. */
+	if (parent_xdg && parent_xdg->role == WLR_XDG_SURFACE_ROLE_TOPLEVEL) {
+		Client *c = parent_xdg->data;
+		if (c && c->popups)
+			parent_tree = c->popups;
+	}
 
 	wlr_scene_node_raise_to_top(wlr_popup->parent->data);
+	if (&parent_tree->node != wlr_popup->parent->data)
+		wlr_scene_node_raise_to_top(&parent_tree->node);
 
 	wlr_popup->base->surface->data =
-		wlr_scene_xdg_surface_create(wlr_popup->parent->data, wlr_popup->base);
-
+		wlr_scene_xdg_surface_create(parent_tree, wlr_popup->base);
 	popup->wlr_popup = wlr_popup;
 
 	should_destroy = popup_unconstrain(popup);
