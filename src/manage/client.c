@@ -2412,7 +2412,7 @@ void handle_client_map(struct wl_listener *listener, void *data) {
 	// extra node
 
 	for (i = 0; i < 2; i++) {
-		c->splitindicator[i] = wlr_scene_rect_create(
+		c->splitindicator[i] = scene_rect_create(
 			c->scene, 0, 0,
 			c->isurgent ? config.urgentcolor : config.splitcolor);
 		wlr_scene_node_lower_to_bottom(&c->splitindicator[i]->node);
@@ -2424,12 +2424,12 @@ void handle_client_map(struct wl_listener *listener, void *data) {
 	client_add_jump_label_node(c);
 	client_add_dim_node(c);
 
-	c->droparea = wlr_scene_rect_create(c->scene, 0, 0, config.dropcolor);
+	c->droparea = scene_rect_create(c->scene, 0, 0, config.dropcolor);
 	wlr_scene_node_lower_to_bottom(&c->droparea->node);
 	wlr_scene_node_set_position(&c->droparea->node, 0, 0);
 	wlr_scene_node_set_enabled(&c->droparea->node, false);
 
-	c->border = wlr_scene_rect_create(
+	c->border = scene_rect_create(
 		c->scene, 0, 0, c->isurgent ? config.urgentcolor : config.bordercolor);
 	wlr_scene_node_lower_to_bottom(&c->border->node);
 	wlr_scene_node_set_position(&c->border->node, 0, 0);

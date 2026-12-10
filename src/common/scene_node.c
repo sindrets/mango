@@ -206,6 +206,14 @@ struct wlr_scene_node *mango_scene_node_at(struct wlr_scene_node *node,
 	return result;
 }
 
+struct wlr_scene_rect *scene_rect_create(struct wlr_scene_tree *parent,
+										 int width, int height,
+										 const float color[static 4]) {
+	float premultiplied[4];
+	premultiply_color(premultiplied, color);
+	return wlr_scene_rect_create(parent, width, height, premultiplied);
+}
+
 void scene_rect_set_color(struct wlr_scene_rect *rect,
 						  const float color[static 4]) {
 	float premultiplied[4];

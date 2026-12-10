@@ -916,9 +916,9 @@ void handle_new_output(struct wl_listener *listener, void *data) {
 		wlr_scene_optimized_blur_set_size(m->blur, m->m.width, m->m.height);
 	}
 
-	m->special_dim_rect = wlr_scene_rect_create(
-		server.layers[LyrSpecialDim], m->m.width, m->m.height,
-		(float[4]){0.0f, 0.0f, 0.0f, config.special_dim});
+	m->special_dim_rect =
+		scene_rect_create(server.layers[LyrSpecialDim], m->m.width, m->m.height,
+						  (float[4]){0.0f, 0.0f, 0.0f, config.special_dim});
 	special_update_dim(m);
 
 	// ext workspace group

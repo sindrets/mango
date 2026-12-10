@@ -226,7 +226,7 @@ void switcher_tile_create(struct switcher_tile *tile, Client *c) {
 	tile->cw = MANGO_MAX(1, (int)(switcher_state.tile_h * aspect));
 
 	tile->tree = wlr_scene_tree_create(switcher_state.tree);
-	tile->frame = wlr_scene_rect_create(tile->tree, 1, 1, config.bordercolor);
+	tile->frame = scene_rect_create(tile->tree, 1, 1, config.bordercolor);
 	tile->content = wlr_scene_tree_create(tile->tree);
 	wlr_scene_node_set_position(&tile->content->node, SW_PAD, SW_PAD);
 	wlr_surface_for_each_surface(client_surface(c), switcher_tile_add_surface,
@@ -453,7 +453,7 @@ void switcher_open(int scope, int dir) {
 	switcher_state.tree =
 		wlr_scene_tree_create(server.layers[LyrSpecialOverlay]);
 	switcher_state.bg =
-		wlr_scene_rect_create(switcher_state.tree, 1, 1, switcher_panel_color);
+		scene_rect_create(switcher_state.tree, 1, 1, switcher_panel_color);
 	switcher_state.tiles = ecalloc(n, sizeof(*switcher_state.tiles));
 	wl_list_for_each(c, &server.focus_stack, flink) {
 		if (!switcher_candidate(c))
