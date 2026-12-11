@@ -1345,7 +1345,11 @@ void pointer_process_motion(uint32_t time, struct wlr_input_device *device,
 		server.title_bar_buttons_hover = buttons_hover;
 	}
 
+	/* A pressed button keeps the pointer on the surface it went down on, but a
+	 * client grab (a menu opened by that press) owns the pointer and expects
+	 * the surface under it. */
 	if (server.cursor_mode == CurPressed && !server.seat->drag &&
+		!wlr_seat_pointer_has_grab(server.seat) &&
 		surface != server.seat->pointer_state.focused_surface &&
 		toplevel_from_wlr_surface(server.seat->pointer_state.focused_surface,
 								  &w, &l) >= 0) {

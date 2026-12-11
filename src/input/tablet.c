@@ -248,7 +248,11 @@ void tablet_tool_motion(struct TabletTool *tool, bool change_x, bool change_y,
 
 	node_at_point(server.cursor->x, server.cursor->y, &surface, &c, NULL, NULL,
 				  &sx, &sy);
+	/* A pressed button keeps the pointer on the surface it went down on, but a
+	 * client grab (a menu opened by that press) owns the pointer and expects
+	 * the surface under it. */
 	if (server.cursor_mode == CurPressed && !server.seat->drag &&
+		!wlr_seat_pointer_has_grab(server.seat) &&
 		surface != server.seat->pointer_state.focused_surface &&
 		toplevel_from_wlr_surface(server.seat->pointer_state.focused_surface,
 								  &w, &l) >= 0) {

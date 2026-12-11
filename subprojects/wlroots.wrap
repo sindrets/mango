@@ -3,7 +3,7 @@
 ; update --init` and a hand-placed clone both take precedence.
 [wrap-git]
 url = https://github.com/sindrets/wlroots-vkfx.git
-revision = f7dea96b6e1c125ec97229ce9f4d471d63ef9475
+revision = 0573c5e61e55f01248760c100ed4e7a7dd1d8f88
 depth = 1
 
 [provide]
