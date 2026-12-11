@@ -108,6 +108,8 @@ typedef struct {
 typedef struct {
 	const char *id;
 	const char *title;
+	/* Match condition: -1 matches any state, 0 tiled only, 1 floating only. */
+	int32_t match_floating;
 	int32_t is_once;
 	int32_t is_once_applied;
 	uint32_t tags;

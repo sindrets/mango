@@ -243,10 +243,8 @@ bool keyboard_process_global_keypress(struct wlr_surface *last_surface,
 					appid = client_get_appid(c);
 					title = client_get_title(c);
 
-					if ((r->title && regex_match(r->title, title) && !r->id) ||
-						(r->id && regex_match(r->id, appid) && !r->title) ||
-						(r->id && regex_match(r->id, appid) && r->title &&
-						 regex_match(r->title, title))) {
+					if (is_window_rule_matches(r, appid, title,
+											   c->isfloating)) {
 						reset = true;
 						wlr_seat_keyboard_enter(server.seat, client_surface(c),
 												keycodes, 0,

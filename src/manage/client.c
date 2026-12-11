@@ -1077,13 +1077,19 @@ client_center_geometry(Client *c, Monitor *tm, struct wlr_box geom,
 	return tempbox;
 }
 
-/* Helper: Check if rule matches client */
+/* Helper: Check if rule matches client. Unset predicates match any window. */
 bool is_window_rule_matches(const ConfigWinRule *r, const char *appid,
-							const char *title) {
-	return (r->title && regex_match(r->title, title) && !r->id) ||
-		   (r->id && regex_match(r->id, appid) && !r->title) ||
-		   (r->id && regex_match(r->id, appid) && r->title &&
-			regex_match(r->title, title));
+							const char *title, bool floating) {
+	if (r->match_floating != -1 && r->match_floating != floating)
+		return false;
+
+	if (r->id && !regex_match(r->id, appid))
+		return false;
+
+	if (r->title && !regex_match(r->title, title))
+		return false;
+
+	return true;
 }
 
 Client *center_tiled_select(Monitor *m) {
@@ -1676,7 +1682,7 @@ void client_set_rules(Client *c, Monitor **rule_mon, uint32_t *rule_tags) {
 		r = &config.window_rules[i];
 
 		// rule matching
-		if (!is_window_rule_matches(r, appid, title))
+		if (!is_window_rule_matches(r, appid, title, c->isfloating))
 			continue;
 
 		if (r->is_once && r->is_once_applied) {

@@ -271,7 +271,7 @@ void client_unpark(Client *c, Client *anchor);
 bool client_is_parked(Client *c);
 void apply_rule_properties(Client *c, const ConfigWinRule *r);
 bool is_window_rule_matches(const ConfigWinRule *r, const char *appid,
-							const char *title);
+							const char *title, bool floating);
 void client_swap_layout_properties(Client *c1, Client *c2);
 void client_swap_monitors_and_tags(Client *c1, Client *c2);
 void finish_exchange_arrange_and_focus(Client *c1, Client *c2, Monitor *m1,
@@ -360,7 +360,7 @@ client_center_geometry(Client *c, Monitor *tm, struct wlr_box geom,
 					   int32_t offsetx, int32_t offsety);
 /* Helper: Check if rule matches client */
 bool is_window_rule_matches(const ConfigWinRule *r, const char *appid,
-							const char *title);
+							const char *title, bool floating);
 Client *center_tiled_select(Monitor *m);
 Client *find_client_by_direction(Client *tc, const Arg *arg, bool findfloating);
 Client *direction_select(const Arg *arg);

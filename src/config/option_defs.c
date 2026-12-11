@@ -1536,6 +1536,7 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 			rule->is_once_applied = 0;
 		}
 
+		rule->match_floating = -1;
 		rule->isfloating = -1;
 		rule->isfullscreen = -1;
 		rule->isfakefullscreen = -1;
@@ -1609,6 +1610,17 @@ bool parse_option(Config *config, char *key, char *value, int line_number) {
 
 				if (strcmp(key, "is_floating") == 0) {
 					rule->isfloating = atoi(val);
+				} else if (strcmp(key, "match_floating") == 0) {
+					int32_t match = atoi(val);
+					if (match != 0 && match != 1) {
+						mango_error(false, WLR_ERROR,
+									"Window rule match_floating must be 0 "
+									"or 1, got \033[1m\033[31m%s\033[0m\n",
+									val);
+						parse_error = true;
+						match = -1;
+					}
+					rule->match_floating = match;
 				} else if (strcmp(key, "title") == 0) {
 					rule->title = strdup(val);
 				} else if (strcmp(key, "app_id") == 0) {

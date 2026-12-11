@@ -5,7 +5,7 @@ description: Define behavior for specific windows, tags, and layers.
 
 ## Window Rules
 
-Window rules allow you to set specific properties (floating, opacity, size, animations, etc.) for applications based on their `app_id` or `title`. You can set all parameters in one line, and if you both set app_id and title, the window will only follow the rules when app_id and title both match.
+Window rules allow you to set specific properties (floating, opacity, size, animations, etc.) for applications based on their `app_id`, `title` or floating state. You can set all parameters in one line. The match conditions (`app_id`, `title`, `match_floating`) are combined with AND: a rule applies only when every condition it sets matches, and a rule that sets none applies to every window. Rules are applied in order, so a later rule sees the state an earlier one set.
 
 **Format:**
 
@@ -25,6 +25,7 @@ window_rule_once=Parameter:Values,Parameter:Values,app_id:Values,title:Values
 | :--- | :--- | :--- | :--- |
 | `app_id` | string | Any | Match by application ID, supports regex |
 | `title` | string | Any | Match by window title, supports regex |
+| `match_floating` | integer | `0` / `1` | Match only floating (`1`) or tiled (`0`) windows |
 | `is_floating` | integer | `0` / `1` | Force floating state |
 | `is_fullscreen` | integer | `0` / `1` | Force fullscreen state |
 | `is_fake_fullscreen` | integer | `0` / `1` | Force fake-fullscreen state (window stays constrained) |
@@ -124,6 +125,9 @@ window_rule_once=Parameter:Values,Parameter:Values,app_id:Values,title:Values
 ```ini
 # Set specific window size and position
 window_rule=width:1000,height:900,app_id:yesplaymusic,title:Demons
+
+# Remove borders from floating windows only
+window_rule=no_border:1,match_floating:1
 
 # Global keybindings for OBS Studio
 window_rule=global_key_binding:ctrl+alt-o,app_id:com.obsproject.Studio
